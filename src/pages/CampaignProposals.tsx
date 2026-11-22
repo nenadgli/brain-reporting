@@ -25,6 +25,7 @@ const STATE: Record<string, { label: string; cls: string }> = {
   'ručno': { label: 'ručno', cls: 'bg-amber-50 text-amber-700' },
   'nema šablona': { label: 'nema šablona', cls: 'bg-red-50 text-red-700' },
   'nema kampanje': { label: 'nema kampanje', cls: 'bg-red-50 text-red-700' },
+  'nalog nije povezan': { label: 'nalog nije povezan', cls: 'bg-slate-100 text-slate-500' },
 }
 const DECISION: Record<string, string> = { odobreno: 'Odobreno', odbaceno: 'Odbačeno', napravljeno_rucno: 'Napravljeno ručno' }
 
