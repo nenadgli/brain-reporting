@@ -1,4 +1,4 @@
-"""F&F MPL & REPORT, October 2026, one workbook per market, in the PPC team's structure. Data: report_data.sql output.
+"""F&F MPL & REPORT, one month (argv[3] = month label, e.g. "Novembar 2026"; default Oktobar 2026), one workbook per market, in the PPC team's structure. Data: report_data.sql output.
 Totals, CTR, frequency and ROAS are Excel formulas, so the manual inputs (orange) recalculate everything."""
 import json, re, sys
 from openpyxl import Workbook
@@ -6,6 +6,8 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as L
 
 DATA = json.load(open(sys.argv[1])); OUT = sys.argv[2]
+MONTH = sys.argv[3] if len(sys.argv) > 3 else 'Oktobar 2026'
+MONTH_LC = MONTH.split()[0].lower()
 HDR = PatternFill('solid', fgColor='1F3864'); HF = Font(bold=True, color='FFFFFF')
 SUB = PatternFill('solid', fgColor='D9E1F2'); TOT = PatternFill('solid', fgColor='B4C6E7'); MAN = PatternFill('solid', fgColor='FCE4D6')
 B = Font(bold=True); thin = Side(style='thin', color='BFBFBF'); BOX = Border(top=thin, bottom=thin, left=thin, right=thin)
@@ -14,7 +16,7 @@ COLS = ['Type','Network','Start','End','Linija','Regular','Flash','Plan Sum','Ac
         'Clicks','CTR','Conversions','Revenue','ROAS','Installs','Napomena','Kampanje / ad setovi / asset grupe']
 W = [10,20,7,7,34,10,10,11,12,12,13,9,11,8,11,14,8,9,62,60]
 f = lambda v: None if v is None else float(v)
-INACTIVE = {('HR', 'Halloween - Awareness'): 'Kampanja nije bila aktivna (PPC, 5.11.).', ('ME', 'MSS - Awareness'): 'Kampanja nije bila aktivna (PPC, 5.11.).'}
+INACTIVE = {('HR', 'Halloween - Awareness'): 'Kampanja nije bila aktivna (PPC, 5.11.).', ('ME', 'MSS - Awareness'): 'Kampanja nije bila aktivna (PPC, 5.11.).'} if MONTH.startswith('Oktobar') else {}
 
 def group_of(x):
     lab, ch, t = x['label'].lower(), (x['channel'] or '').lower(), (x['type'] or '').lower()
@@ -24,7 +26,7 @@ def group_of(x):
         if 'remarketing' in lab or 'dpa' in ch: return 'Consolidated Remarketing'
         return 'Always On Prospecting' if t == 'always-on' else 'Flight Prospecting'
     if re.search(r'ad ?hoc', lab): return 'Ad Hoc'
-    if re.search(r'deman|youtube', lab): return 'Flight - consideration'
+    if re.search(r'deman|youtube|\byt\b', lab): return 'Flight - consideration'
     if t == 'always-on' or re.search(r'search|display|kiko', lab): return 'Always On'
     return 'Flight - Conversion'
 
@@ -33,10 +35,18 @@ def promo_of(x):
     for k, v in (('hallow|hellow', 'Halloween'), (r'\bmss\b', 'MSS'), ('loyal', 'Loyalty akcija'), ('20%', '–20% FW'),
                  ('ad ?hoc', 'Ad Hoc'), ('main', 'Main campaign FW26')):
         if re.search(k, lab): return v
+    if re.search(r'black|\bbf\b', lab) and 'warm' in lab: return 'Black Friday warm up'
+    if re.search(r'black|\bbf\b', lab): return 'Black Friday'   # outlet lines too: their spend is in the BF ad sets / groups
+    if re.search(r'cyber', lab): return 'Cyber Monday'
+    if (x['type'] or '').lower() == 'flight':
+        # the promo's name: the label without its line type ("Black Friday - Conversion" -> "Black Friday")
+        act = re.sub(r'[\s-]*(conversion|remarketing|traffic|add? to cart|atc|awareness|pmax|deman gen|demand gen|yt|youtube|video|display remarketing)(\s*\(.*\))?\s*$', '', x['label'], flags=re.I)
+        act = re.sub(r'[\s-]+$', '', act).strip()
+        return ' '.join(w if w.isupper() else w.capitalize() for w in act.split()) or 'Ostalo'
     return 'Always-on'
 
 def build(mk, d):
-    wb = Workbook(); ws = wb.active; ws.title = f'MPL & REPORT Oktobar 2026'
+    wb = Workbook(); ws = wb.active; ws.title = f'MPL & REPORT {MONTH}'
     for i, w in enumerate(W, 1): ws.column_dimensions[L(i)].width = w
     def put(r, c, v, nf=None, fill=None, bold=False, wrap=False):
         x = ws.cell(row=r, column=c, value=v); x.border = BOX
@@ -46,7 +56,7 @@ def build(mk, d):
         if wrap: x.alignment = Alignment(wrap_text=True, vertical='top')
         return x
     lines = d['lines'] or []; res = d['res'] or {}
-    ws['A1'] = f'F&F {mk} · MPL & REPORT · Oktobar 2026'; ws['A1'].font = Font(bold=True, size=14)
+    ws['A1'] = f'F&F {mk} · MPL & REPORT · {MONTH}'; ws['A1'].font = Font(bold=True, size=14)
     ws['A2'] = 'Brain, plan sa Drive-a (dnevna provera). Narandžasto = ručni unos PPC; zbirovi su formule i preračunaju se posle unosa.'
     # RESULTS block
     put(4, 5, 'RESULTS', fill=HDR).font = HF
@@ -59,7 +69,7 @@ def build(mk, d):
     for j in range(7, 12): put(8, j, f'=IFERROR({L(j)}6/$F$6,"")', PCT)
     put(8, 6, 1, PCT)
     put(4, 13, 'Napomena', fill=HDR).font = HF; ws.merge_cells('M5:T8')
-    put(5, 13, f'GA4, {mk} prodavnica, ceo oktobar. Meta = source „facebook", Google = google/cpc, Programmatic = rtbhouse, TikTok = tiktok '
+    put(5, 13, f'GA4, {mk} prodavnica, ceo {MONTH_LC}. Meta = source „facebook", Google = google/cpc, Programmatic = rtbhouse, TikTok = tiktok '
                '(pravila PPC izveštaja, provereno na RS septembru do centa). Kanal ukupno je veći od zbira linija (GA4 lookback). '
                'ROAS = prihod kanala / ecomm spend kanala.', wrap=True)
     r = [10]
@@ -82,7 +92,7 @@ def build(mk, d):
         camps = {u.split(' / ')[0].replace(' (bez grupa drugih linija)', '') for u in (x['matched'] or '').split(' | ')} if x['matched'] else set()
         if x['network'] == 'google' and x['matched']:
             if sub_g and reach is not None and len(camps) == 1:
-                notes.append('Asset grupe ove linije su cela kampanja u oktobru: GA4 i doseg kampanje.')
+                notes.append('Asset grupe ove linije su cela kampanja u ovom mesecu: GA4 i doseg kampanje.')
             elif sub_g:
                 reach = None; notes.append('Doseg: Google ga ne daje po asset/ad grupi. GA4: dnevni GA4 kampanje × udeo grupe u potrošnji (kampanja deli asset grupe sa drugim linijama).')
             elif (x['n'] or 0) > 1 or '(bez grupa' in x['matched']:
@@ -179,7 +189,8 @@ def build(mk, d):
     # spend by promo
     r[0] += 2; put(r[0], 5, 'Actual Spend po akcijama', fill=HDR).font = HF; put(r[0], 9, 'Actual Spend', fill=HDR).font = HF; r[0] += 1
     srows = []
-    for k in ('Always-on', 'Main campaign FW26', '–20% FW', 'Loyalty akcija', 'MSS', 'Halloween', 'Programmatic', 'TikTok', 'Ad Hoc'):
+    order = ['Always-on'] + [k for k in promo_rows if k not in ('Always-on', 'Programmatic', 'TikTok', 'Ad Hoc')] + ['Programmatic', 'TikTok', 'Ad Hoc']
+    for k in order:
         if k in promo_rows:
             put(r[0], 5, k); put(r[0], 9, '=' + '+'.join(f'I{x}' for x in promo_rows[k]), EUR); srows.append(r[0]); r[0] += 1
     put(r[0], 5, 'TOTAL ECOMM', bold=True, fill=TOT); put(r[0], 9, '=' + '+'.join(f'I{x}' for x in srows), EUR, TOT, True); r[0] += 1
@@ -193,7 +204,7 @@ def build(mk, d):
     soc = d['social'] or []
     put(r[0], 5, 'Meta Social boost (van MPL-a)'); put(r[0], 9, round(sum(float(s[1]) for s in soc), 2), EUR)
     put(r[0], 19, ', '.join(f"{s[0]} {float(s[1]):,.2f}" for s in soc), wrap=True); r[0] += 1
-    wb.save(f'{OUT}/FF_{mk}_MPL_Report_Oktobar_2026.xlsx')
+    wb.save(f'{OUT}/FF_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
     return {n: (round(line_sp[n], 2), f((d['acct'] or {}).get(n))) for n in line_sp}
 
 for mk, d in DATA.items():
