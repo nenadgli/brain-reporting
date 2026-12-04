@@ -29,8 +29,11 @@ ac as (
 rt as (
   select c.mk, json_object_agg(p.line, json_build_array(p.sp, p.imp, p.clk)) rtb
   from c join (select client_id, line, round(sum(spend), 2) sp, sum(impressions) imp, sum(clicks) clk from programmatic_daily_metrics
-               where report_date between '2026-11-01' and '2026-11-30' group by 1, 2) p on p.client_id = c.id group by 1)
+               where report_date between '2026-11-01' and '2026-11-30' group by 1, 2) p on p.client_id = c.id group by 1),
+aw as (
+  select c.mk, json_object_agg(f.campaign, f.clk) aw from c join (select client_id, campaign, sum(clicks) clk from facebook_ads_metrics
+    where report_date between '2026-11-01' and '2026-11-30' and campaign ~ 'Ct:Awareness' group by 1, 2) f on f.client_id = c.id group by 1)
 select json_object_agg(c.mk, json_build_object('lines', ln.lines, 'res', ga.res, 'social', coalesce(so.social, '[]'::json),
                                                'acct', json_build_object('meta', ac.meta, 'google', ac.google),
-                                               'rtb', coalesce(rt.rtb, '{}'::json))) as marketdata
-from c left join ln using (mk) left join ga using (mk) left join so using (mk) left join ac using (mk) left join rt using (mk);
+                                               'rtb', coalesce(rt.rtb, '{}'::json), 'aw_clicks', coalesce(aw.aw, '{}'::json))) as marketdata
+from c left join ln using (mk) left join ga using (mk) left join so using (mk) left join ac using (mk) left join rt using (mk) left join aw using (mk);

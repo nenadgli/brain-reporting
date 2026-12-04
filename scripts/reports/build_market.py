@@ -55,7 +55,13 @@ def build(mk, d):
         if bold: x.font = B
         if wrap: x.alignment = Alignment(wrap_text=True, vertical='top')
         return x
-    lines = d['lines'] or []; res = d['res'] or {}
+    lines = [x for x in (d['lines'] or []) if not (x['note'] or '').startswith('Nema posebnog ad seta / asset grupe za outlet')]
+    aw = d.get('aw_clicks') or {}
+    for x in lines:  # Meta awareness (reach objective): all clicks, link clicks are near zero there
+        if x['network'] == 'meta' and 'awareness' in x['label'].lower() and x['matched']:
+            camps = {u.split(' / ')[0] for u in x['matched'].split(' | ')}
+            if any(c in aw for c in camps): x['clk'] = sum(aw.get(c, 0) for c in camps)
+    res = d['res'] or {}
     ws['A1'] = f'F&F {mk} · MPL & REPORT · {MONTH}'; ws['A1'].font = Font(bold=True, size=14)
     ws['A2'] = 'Brain, plan sa Drive-a (dnevna provera). Narandžasto = ručni unos PPC; zbirovi su formule i preračunaju se posle unosa.'
     # RESULTS block
@@ -205,6 +211,16 @@ def build(mk, d):
     put(r[0], 5, 'Meta Social boost (van MPL-a)'); put(r[0], 9, round(sum(float(s[1]) for s in soc), 2), EUR)
     put(r[0], 19, ', '.join(f"{s[0]} {float(s[1]):,.2f}" for s in soc), wrap=True); r[0] += 1
     wb.save(f'{OUT}/FF_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
+    # client copy: without the internal notes (note box M4:T8, columns S Napomena and T campaigns / ad sets)
+    for rng in list(ws.merged_cells.ranges):
+        if rng.min_col >= 13 and rng.max_row <= 8: ws.unmerge_cells(str(rng))
+    for row in ws.iter_rows(min_row=4, max_row=8, min_col=13, max_col=20):
+        for c in row: c.value = None; c.fill = PatternFill(); c.border = Border()
+    for row in ws.iter_rows(min_row=1, max_row=ws.max_row, min_col=19, max_col=20):
+        for c in row: c.value = None; c.fill = PatternFill(); c.border = Border()
+    ws.column_dimensions['S'].width = 2; ws.column_dimensions['T'].width = 2
+    import os; os.makedirs(f'{OUT}/klijent', exist_ok=True)
+    wb.save(f'{OUT}/klijent/FF_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
     return {n: (round(line_sp[n], 2), f((d['acct'] or {}).get(n))) for n in line_sp}
 
 for mk, d in DATA.items():
