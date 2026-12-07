@@ -160,22 +160,36 @@ def build(mk, d):
         ga = res.get(key) or [0, 0]
         if not pl and not f(ga[0]): continue
         section(title); rows = []
-        rem = [x for x in pl if x['label'].strip().upper() == 'REM'] if net == 'programmatic' else [x for x in pl if re.search('test', x['label'], re.I)]
+        # RTB tab of a Programmatic line: "REM ..." = Retargeting, "PRO ..." / "Traffic ..." = Traffic. When several lines share a
+        # tab (e.g. "REM - Always On" and "REM - Black Friday & Cyber Monday"), the tab's month goes on the first, the others say so.
+        def rtb_tab(x):
+            if net != 'programmatic': return None
+            lab = x['label'].strip()
+            if re.match(r'(?i)rem\b', lab) or re.search(r'(?i)retarget|remarketing', lab): return 'Retargeting'
+            if re.match(r'(?i)pro\b', lab) or re.search(r'(?i)traffic', lab): return 'Traffic'
+            return None
+        rem = [x for x in pl if rtb_tab(x) == 'Retargeting'] if net == 'programmatic' else [x for x in pl if re.search('test', x['label'], re.I)]
         rtb = d.get('rtb') or {}
+        used = {}
         for x in pl:
             g = (f(ga[0]), f(ga[1])) if rem and x is rem[0] else None
             gnote = ((' Konverzije/prihod: GA4 rtbhouse.' if net == 'programmatic'
                       else ' Konverzije/prihod: ceo GA4 TikTok na liniji sa budžetom (PPC).') if g else '')
-            tab = {'REM': 'Retargeting', 'PRO': 'Traffic'}.get(x['label'].strip().upper()) if net == 'programmatic' else None
-            if tab and tab in rtb:
+            tab = rtb_tab(x)
+            if tab and tab in rtb and tab not in used:
+                used[tab] = x['label']
+                others = [y['label'] for y in pl if y is not x and rtb_tab(y) == tab]
                 x = dict(x, spend=rtb[tab][0], imp=rtb[tab][1], clk=rtb[tab][2])
-                rows.append(write_line(x, ga=g, note=f'Spend, impresije, klikovi: RTB House dnevni sheet (tab {mk} – {tab}).' + gnote))
+                rows.append(write_line(x, ga=g, note=f'Spend, impresije, klikovi: RTB House dnevni sheet (tab {mk} – {tab})'
+                                                     + (f', ukupno i za: {", ".join(others)}' if others else '') + '.' + gnote))
+            elif tab and tab in used:
+                rows.append(write_line(dict(x, spend=0), ga=g, note=f'RTB tab {mk} – {tab} je ceo na liniji „{used[tab]}" (sheet ne deli trošak po linijama).' + gnote))
             elif net == 'programmatic':
                 rows.append(write_line(x, manual=(9, 11, 13), ga=g, note=f'Nema taba „{mk} – {tab or x["label"]}" u RTB sheet-u: spend ručno.' + gnote))
             else:
                 rows.append(write_line(x, manual=(9, 10, 11, 13), ga=g, note='Spend ručno (nije povezano sa Brain-om).' + gnote))
         for tab, v in rtb.items():  # RTB spend on a line the plan has no budget for
-            if not any({'REM': 'Retargeting', 'PRO': 'Traffic'}.get(x['label'].strip().upper()) == tab for x in pl) and net == 'programmatic' and f(v[0]):
+            if net == 'programmatic' and tab not in used and f(v[0]):
                 lab = {'Retargeting': 'REM', 'Traffic': 'PRO'}.get(tab, tab)
                 rows.append(write_line({'type': None, 'channel': 'Programmatic', 'start': None, 'end': None, 'label': f'{lab} (van plana)', 'reg': None,
                                         'flash': None, 'plan': 0, 'spend': v[0], 'imp': v[1], 'clk': v[2], 'reach': None, 'tx': None, 'rev': None,
