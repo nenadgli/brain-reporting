@@ -8,6 +8,8 @@ from openpyxl.utils import get_column_letter as L
 DATA = json.load(open(sys.argv[1])); OUT = sys.argv[2]
 MONTH = sys.argv[3] if len(sys.argv) > 3 else 'Oktobar 2026'
 MONTH_LC = MONTH.split()[0].lower()
+BRAND = sys.argv[4] if len(sys.argv) > 4 else 'F&F'          # report title, e.g. 'XYZ'
+FILE_PREFIX = sys.argv[5] if len(sys.argv) > 5 else 'FF'     # file name prefix, e.g. 'XYZ'
 HDR = PatternFill('solid', fgColor='1F3864'); HF = Font(bold=True, color='FFFFFF')
 SUB = PatternFill('solid', fgColor='D9E1F2'); TOT = PatternFill('solid', fgColor='B4C6E7'); MAN = PatternFill('solid', fgColor='FCE4D6')
 B = Font(bold=True); thin = Side(style='thin', color='BFBFBF'); BOX = Border(top=thin, bottom=thin, left=thin, right=thin)
@@ -62,7 +64,7 @@ def build(mk, d):
             camps = {u.split(' / ')[0] for u in x['matched'].split(' | ')}
             if any(c in aw for c in camps): x['clk'] = sum(aw.get(c, 0) for c in camps)
     res = d['res'] or {}
-    ws['A1'] = f'F&F {mk} · MPL & REPORT · {MONTH}'; ws['A1'].font = Font(bold=True, size=14)
+    ws['A1'] = f'{BRAND} {mk} · MPL & REPORT · {MONTH}'; ws['A1'].font = Font(bold=True, size=14)
     ws['A2'] = 'Brain, plan sa Drive-a (dnevna provera). Narandžasto = ručni unos PPC; zbirovi su formule i preračunaju se posle unosa.'
     # RESULTS block
     put(4, 5, 'RESULTS', fill=HDR).font = HF
@@ -224,7 +226,7 @@ def build(mk, d):
     soc = d['social'] or []
     put(r[0], 5, 'Meta Social boost (van MPL-a)'); put(r[0], 9, round(sum(float(s[1]) for s in soc), 2), EUR)
     put(r[0], 19, ', '.join(f"{s[0]} {float(s[1]):,.2f}" for s in soc), wrap=True); r[0] += 1
-    wb.save(f'{OUT}/FF_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
+    wb.save(f'{OUT}/{FILE_PREFIX}_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
     # client copy: without the internal notes (note box M4:T8, columns S Napomena and T campaigns / ad sets)
     for rng in list(ws.merged_cells.ranges):
         if rng.min_col >= 13 and rng.max_row <= 8: ws.unmerge_cells(str(rng))
@@ -234,7 +236,7 @@ def build(mk, d):
         for c in row: c.value = None; c.fill = PatternFill(); c.border = Border()
     ws.column_dimensions['S'].width = 2; ws.column_dimensions['T'].width = 2
     import os; os.makedirs(f'{OUT}/klijent', exist_ok=True)
-    wb.save(f'{OUT}/klijent/FF_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
+    wb.save(f'{OUT}/klijent/{FILE_PREFIX}_{mk}_MPL_Report_{MONTH.replace(" ", "_")}.xlsx')
     return {n: (round(line_sp[n], 2), f((d['acct'] or {}).get(n))) for n in line_sp}
 
 for mk, d in DATA.items():
