@@ -1,5 +1,5 @@
 -- One JSON per F&F market for November 2026: plan lines with actuals, GA4 by channel, Social and unplanned spend.
-with c as (select id, replace(name, 'XYZ ', '') mk from clients where name in ('XYZ RS', 'XYZ ME')),
+with c as (select id, replace(name, 'XYZ ', '') mk from clients where name in ('XYZ RS', 'XYZ HR', 'XYZ ME')),
 ln as (
   select c.mk, json_agg(json_build_object(
     'section', x.section, 'network', x.network, 'label', x.campaign_label, 'start', x.start_date, 'end', x.end_date,
