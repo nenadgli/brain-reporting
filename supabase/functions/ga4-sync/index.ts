@@ -33,6 +33,18 @@ Deno.serve(async (req: Request) => {
     const results = []
     for (const source of sources) {
       const rawAccountId = source.windsor_connection_id.includes('__') ? source.windsor_connection_id.split('__')[1] : source.windsor_connection_id
+      // Test / report pull (body.probe = {fields, date_from, date_to}): one Windsor GA4 request returned as is (rows of the
+      // body.store only, unless store is '*'); nothing is stored. Used for whole-site daily numbers (e.g. the BF report).
+      if (body.probe) {
+        const pr = body.probe as { fields: string; date_from: string; date_to: string }
+        const r0 = await fetch(`https://connectors.windsor.ai/googleanalytics4?${new URLSearchParams({ date_from: pr.date_from, date_to: pr.date_to,
+          api_key: WINDSOR_API_KEY, select_accounts: rawAccountId, fields: pr.fields }).toString()}`)
+        const text = await r0.text()
+        let data: unknown = text.slice(0, 500)
+        try { const all = JSON.parse(text).data ?? []; data = noStore ? all : all.filter((r: Record<string, unknown>) => r.customevent_store === store) } catch { /* not JSON */ }
+        results.push({ source: source.windsor_connection_id, status: r0.status, data })
+        continue
+      }
       const baseFields = 'date,source,medium,campaign,' + (noStore ? '' : 'customevent_store,') + 'sessions,totalusers,newusers,engaged_sessions,engagement_rate,bounce_rate,conversions,totalrevenue'
       const fetchGa4 = (fields: string) => fetch(`https://connectors.windsor.ai/googleanalytics4?${new URLSearchParams({
         ...dateParams(body), api_key: WINDSOR_API_KEY, select_accounts: rawAccountId, fields,
